@@ -1,10 +1,10 @@
 package org.bot.config;
 
 /**
- * Режим платформы — переключение между консолью и Telegram.
- * Добавлено: новый enum для поддержки переключения платформ.
+ * Режим платформы
  */
 public enum PlatformMode {
     CONSOLE,
-    TELEGRAM
+    TELEGRAM,
+    ALL
 }

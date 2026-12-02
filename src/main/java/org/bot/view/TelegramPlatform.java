@@ -11,8 +11,6 @@ import org.telegram.telegrambots.meta.generics.TelegramClient;
 
 /**
  * Telegram-реализация ChatPlatform.
- * Принимает обновления через long polling и передаёт всю логику ChatPresenter.
- * Добавлено: вынесено из ConsoleInterface, логика отделена от платформы.
  */
 public class TelegramPlatform implements ChatPlatform, LongPollingSingleThreadUpdateConsumer {
 

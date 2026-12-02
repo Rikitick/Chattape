@@ -8,9 +8,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * Презентер MVP — содержит всю бизнес-логику чат-рулетки.
- * Независим от платформы: работает с любой реализацией ChatPlatform.
- * Добавлено: вынесено из ConsoleInterface, логика отделена от представления.
+ * Бизнес-логика чат-рулетки
  */
 public class ChatPresenter {
 

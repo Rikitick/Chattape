@@ -5,9 +5,7 @@ import org.bot.presenter.ChatPresenter;
 import java.util.Scanner;
 
 /**
- * Консольная реализация ChatPlatform — CLI-интерфейс чат-рулетки.
- * Каждая сессия эмулирует одного пользователя с фиксированным userId.
- * Добавлено: новый консольный режим для локального тестирования без Telegram.
+ * Консольная реализация ChatPlatform
  */
 public class ConsolePlatform implements ChatPlatform {
 

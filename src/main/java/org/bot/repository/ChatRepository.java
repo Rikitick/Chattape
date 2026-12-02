@@ -5,8 +5,7 @@ import org.bot.model.MessageEntity;
 import java.util.List;
 
 /**
- * Интерфейс репозитория — абстракция над доступом к данным.
- * Добавлено: замена прямого использования JDBC на Repository паттерн.
+ * Интерфейс репозитория
  */
 public interface ChatRepository {
 

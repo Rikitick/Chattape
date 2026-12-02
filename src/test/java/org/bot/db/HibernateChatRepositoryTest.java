@@ -23,9 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Тесты для HibernateChatRepository — слой ORM на Hibernate/JPA.
- * Запускаются на нескольких бэкендах SQLite: in-memory, временный файл, shared-cache memory.
- * Заменяет старый ORMTest.
+ * Тесты для HibernateChatRepository
  */
 class HibernateChatRepositoryTest {
 
@@ -131,20 +129,22 @@ class HibernateChatRepositoryTest {
             repo.addMessage(message(chatId, 20, "bob", "ответ"));
 
             assertTrue(repo.getRandomChat(20).isEmpty());
-            assertTrue(repo.getRandomChat(10).isEmpty());
+            assertEquals(2, repo.getRandomChat(10).size());
             assertEquals(2, repo.getRandomChat(30).size());
         }
     }
 
     @ParameterizedTest
     @EnumSource(Backend.class)
-    void randomChatExcludesChatsWhereUserAlreadyWrote(Backend backend, @TempDir Path dir) {
+    void randomChatCanBeOfferedWhenRequesterWasNotLastAuthor(Backend backend, @TempDir Path dir) {
         try (HibernateChatRepository repo = new HibernateChatRepository(backend.url(dir))) {
             int chatId = repo.createChat();
             repo.addMessage(message(chatId, 10, "alice", "я писал"));
             repo.addMessage(message(chatId, 20, "bob", "не я"));
 
-            assertTrue(repo.getRandomChat(10).isEmpty());
+            List<MessageEntity> chat = repo.getRandomChat(10);
+            assertEquals(2, chat.size());
+            assertEquals(20, chat.get(chat.size() - 1).getUserId());
             assertFalse(repo.getRandomChat(30).isEmpty());
         }
     }

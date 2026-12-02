@@ -14,7 +14,6 @@ import java.util.List;
 
 /**
  * Реализация репозитория на Hibernate/JPA.
- * Добавлено: замена raw JDBC на ORM (Hibernate 6) с JPA-аннотациями.
  */
 public class HibernateChatRepository implements ChatRepository, AutoCloseable {
 
@@ -84,13 +83,11 @@ public class HibernateChatRepository implements ChatRepository, AutoCloseable {
                 "WHERE latest.rowid = (SELECT MAX(newer.rowid) FROM messages AS newer " +
                 "WHERE newer.chat_id = latest.chat_id) " +
                 "AND latest.user_id <> ? " +
-                "AND latest.chat_id NOT IN (SELECT chat_id FROM messages WHERE user_id = ?) " +
                 "ORDER BY RANDOM() LIMIT 1) ORDER BY rowid ASC";
 
         try (Session session = sessionFactory.openSession()) {
             NativeQuery<MessageEntity> query = session.createNativeQuery(sql, MessageEntity.class);
             query.setParameter(1, userId);
-            query.setParameter(2, userId);
             return query.getResultList();
         }
     }

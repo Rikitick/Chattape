@@ -8,8 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * JPA-сущность, маппится на таблицу messages.
- * Добавлено: замена raw JDBC на Hibernate ORM с JPA-аннотациями.
+ * JPA-сущность, маппится на таблицу messages
  */
 @Entity
 @Table(name = "messages")
