@@ -12,7 +12,7 @@ TELEGRAM_BOT_TOKEN=ваш_токен
 Затем запустите из корня проекта:
 
 ```bash
-mvn exec:java -Dexec.mainClass=org.bot.Main -Dexec.args=BOTH
+mvn exec:java -Dexec.mainClass=org.bot.Main -Dexec.args=ALL
 ```
 
 Telegram-бот будет принимать сообщения параллельно с консольным интерфейсом. Для завершения введите `/exit` в консоли.
