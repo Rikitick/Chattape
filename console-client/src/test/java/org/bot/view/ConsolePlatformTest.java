@@ -81,6 +81,7 @@ class ConsolePlatformTest {
         Thread console = start(platform);
 
         await(apiClient.notificationFailureReported);
+        awaitOutput(output, "notification offline");
         input.send("/exit\n");
         console.join(3000);
 

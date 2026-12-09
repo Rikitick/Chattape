@@ -21,6 +21,7 @@ import java.time.Duration;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ChatHttpServerTest {
@@ -45,11 +46,11 @@ class ChatHttpServerTest {
     @Test
     void commandAndMessageTravelThroughHttpApi() throws Exception {
         ApiResponse created = client.command(41, "new", "");
-        assertTrue(created.message().contains("создали новый чат"));
+        assertTrue(created.message().contains("Новая цепочка готова"));
 
         ApiResponse saved = client.sendMessage(41, "alice", "Привет");
 
-        assertTrue(saved.message().contains("Сообщение сохранено"));
+        assertTrue(saved.message().contains("ответ добавлен в цепочку"));
         assertEquals(1, repository.getAllMessages().size());
     }
 
@@ -59,18 +60,22 @@ class ChatHttpServerTest {
         client.sendMessage(-1, "console_user", "Привет");
         client.command(2, "start", "");
         client.sendMessage(2, "bob", "Ответ");
-        assertTrue(client.awaitNotification(-1).orElseThrow().text().contains("bob: Ответ"));
+        ChatNotification firstNotification = client.awaitNotification(-1).orElseThrow();
+        assertTrue(firstNotification.text().contains("Ответ"));
+        assertFalse(firstNotification.text().contains("bob"));
         client.command(3, "start", "");
 
         ApiResponse response = client.sendMessage(3, "carol", "Продолжение");
 
-        assertTrue(response.message().contains("Сообщение сохранено"));
+        assertTrue(response.message().contains("ответ добавлен в цепочку"));
         ChatNotification consoleNotification = client.awaitNotification(-1).orElseThrow();
         ChatNotification bobNotification = client.awaitNotification(2).orElseThrow();
         assertTrue(consoleNotification.text().startsWith("В чате №1 появилось новое сообщение:"));
         assertTrue(bobNotification.text().startsWith("В чате №1 появилось новое сообщение:"));
-        assertTrue(consoleNotification.text().contains("carol: Продолжение"), consoleNotification.text());
-        assertTrue(bobNotification.text().contains("carol: Продолжение"), bobNotification.text());
+        assertTrue(consoleNotification.text().contains("Продолжение"), consoleNotification.text());
+        assertTrue(bobNotification.text().contains("Продолжение"), bobNotification.text());
+        assertFalse(consoleNotification.text().contains("carol"));
+        assertFalse(bobNotification.text().contains("carol"));
     }
 
     @Test
@@ -95,17 +100,22 @@ class ChatHttpServerTest {
 
     @Test
     void routesEveryCommandAndHandlesNullCommandAndArgument() throws Exception {
-        assertTrue(command(41, "help", null).body().contains("Справка"));
-        assertTrue(command(41, "new", null).body().contains("создали новый чат"));
+        assertTrue(command(41, "help", null).body().contains("Как пользоваться"));
+        assertTrue(command(41, "new", null).body().contains("Новая цепочка готова"));
         assertTrue(post("/api/messages", "{\"userId\":41,\"senderName\":\"alice\",\"text\":\"first\"}")
-                .body().contains("Сообщение сохранено"));
+                .body().contains("ответ добавлен в цепочку"));
         assertTrue(command(41, "my", null).body().contains("Ваши чаты"));
-        assertTrue(command(41, "open", "1").body().contains("alice: first"));
+        String openedChat = command(41, "open", "1").body();
+        assertTrue(openedChat.contains("first"));
+        assertTrue(openedChat.contains("Ваше имя в этой цепочке: "));
+        assertFalse(openedChat.contains("alice"));
+        assertTrue(command(41, "rename", null).body().contains("распознать действие"));
+        assertTrue(command(41, "mode", null).body().contains("распознать действие"));
         assertTrue(command(41, "open", null).body().contains("Использование"));
-        assertTrue(command(42, "skip", null).body().contains("скипаем"));
-        assertTrue(command(43, "not-a-command", null).body().contains("Неизвестная команда"));
+        assertTrue(command(42, "skip", null).body().contains("Ищем другую цепочку"));
+        assertTrue(command(43, "not-a-command", null).body().contains("распознать действие"));
         assertTrue(post("/api/commands", "{\"userId\":1,\"command\":null,\"argument\":null}")
-                .body().contains("Неизвестная команда"));
+                .body().contains("распознать действие"));
     }
 
     @Test

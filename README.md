@@ -24,24 +24,29 @@ mvn install
 ## Запуск
 
 Каждый процесс запускается в отдельном терминале из корня проекта.
+Перед запуском выполните `mvn install`. При запуске через IntelliJ IDEA используйте команды ниже целиком: этап `compile` нужен перед `exec:java`, иначе Maven может запустить устаревшие классы из `target` после изменения исходников. После изменения кода остановите и заново запустите сервер и клиент.
 
 Сервер:
 
 ```bash
-mvn -f server/pom.xml -Dexec.workingdir=.. exec:java
+mvn -f server/pom.xml -Dexec.workingdir=.. compile exec:java
 ```
 
 Telegram-клиент:
 
 ```bash
-mvn -f telegram-client/pom.xml -Dexec.workingdir=.. exec:java
+mvn -f telegram-client/pom.xml -Dexec.workingdir=.. compile exec:java
 ```
 
 Консольный клиент:
 
 ```bash
-mvn -f console-client/pom.xml -Dexec.workingdir=.. exec:java
+mvn -f console-client/pom.xml -Dexec.workingdir=.. compile exec:java
 ```
+
+## Псевдонимы
+
+Для каждого сообщения автоматически выбирается случайное имя. Имена не повторяются внутри одной цепочки; в разных цепочках могут совпадать. В истории чата и списке `/my` показывается имя, сохранённое для каждого сообщения.
 
 Сервер по умолчанию слушает только `127.0.0.1`. API пока не имеет авторизации, поэтому не открывайте его в недоверенную сеть; для внешнего доступа сначала добавьте аутентификацию и TLS.
 

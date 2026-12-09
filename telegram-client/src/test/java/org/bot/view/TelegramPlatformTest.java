@@ -7,12 +7,18 @@ import org.bot.api.dto.ChatNotification;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.telegram.telegrambots.meta.api.objects.CallbackQuery;
 import org.telegram.telegrambots.longpolling.interfaces.LongPollingUpdateConsumer;
 import org.telegram.telegrambots.meta.api.methods.send.SendMessage;
 import org.telegram.telegrambots.meta.api.objects.Update;
 import org.telegram.telegrambots.meta.api.objects.User;
 import org.telegram.telegrambots.meta.api.objects.chat.Chat;
 import org.telegram.telegrambots.meta.api.objects.message.Message;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.InlineKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.ReplyKeyboardMarkup;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKeyboardButton;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.KeyboardButton;
+import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.KeyboardRow;
 import org.telegram.telegrambots.meta.exceptions.TelegramApiException;
 import org.telegram.telegrambots.meta.generics.TelegramClient;
 
@@ -23,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,7 +45,7 @@ import static org.mockito.Mockito.when;
 
 class TelegramPlatformTest {
     private HttpServer apiServer;
-    private final List<SendMessage> sent = new ArrayList<>();
+    private final List<SendMessage> sent = new CopyOnWriteArrayList<>();
     private final List<String> recordedCommands = new ArrayList<>();
     private final List<String> recordedMessages = new ArrayList<>();
     private TelegramPlatform platform;
@@ -92,12 +99,62 @@ class TelegramPlatformTest {
     }
 
     @Test
+    void telegramRepliesIncludeCommandKeyboard() {
+        platform.consume(update(73, "/help"));
+
+        assertTrue(sent.get(0).getReplyMarkup() instanceof ReplyKeyboardMarkup);
+        ReplyKeyboardMarkup keyboard = (ReplyKeyboardMarkup) sent.get(0).getReplyMarkup();
+        List<String> buttonTexts = new ArrayList<>();
+        for (KeyboardRow row : keyboard.getKeyboard()) {
+            for (KeyboardButton button : row) {
+                buttonTexts.add(button.getText());
+            }
+        }
+
+        assertEquals(2, keyboard.getKeyboard().size());
+        assertEquals(List.of("🎲 Найти чат", "✍️ Новая цепочка", "⏭ Другая цепочка",
+                "💬 Мои чаты"), buttonTexts);
+    }
+
+    @Test
+    void myChatsHaveInlineButtonsThatOpenSelectedChat() throws Exception {
+        List<String> commands = new ArrayList<>();
+        ChatApiClient apiClient = new FakeApiClient() {
+            @Override
+            public ApiResponse command(long userId, String command, String argument) {
+                commands.add(command + ":" + argument);
+                return ApiResponse.message(command.equals("my")
+                        ? "Ваши чаты:\n  /open 7\n  /open 12 (заполнен)"
+                        : "Открыт чат " + argument);
+            }
+        };
+        TelegramPlatform chatPlatform = testPlatform(apiClient, successfulTelegramClient());
+
+        chatPlatform.consume(update(73, "/my"));
+
+        assertTrue(sent.get(0).getReplyMarkup() instanceof InlineKeyboardMarkup);
+        InlineKeyboardMarkup keyboard = (InlineKeyboardMarkup) sent.get(0).getReplyMarkup();
+        List<String> callbackData = keyboard.getKeyboard().stream()
+                .flatMap(List::stream)
+                .map(InlineKeyboardButton::getCallbackData)
+                .toList();
+        assertEquals(List.of("open:7", "open:12"), callbackData);
+
+        chatPlatform.consume(callbackUpdate(73, 73, "open:12"));
+
+        assertEquals(List.of("my:", "open:12"), commands);
+        assertEquals("Открыт чат 12", sent.get(1).getText());
+    }
+
+    @Test
     void messageResponseIsDisplayedWithoutClientSideFanout() {
         platform.consume(update(73, 1400, "reply"));
 
         assertEquals(1, sent.size());
         assertEquals("1400", sent.get(0).getChatId());
         assertEquals("Message saved", sent.get(0).getText());
+        assertTrue(recordedMessages.get(0).contains("\"senderName\":\"Участник\""));
+        assertFalse(recordedMessages.get(0).contains("tester"));
     }
 
     @Test
@@ -400,6 +457,27 @@ class TelegramPlatformTest {
                 .build();
         Update update = new Update();
         update.setMessage(message);
+        return update;
+    }
+
+    private static Update callbackUpdate(long userId, long chatId, String data) {
+        User user = user(userId, "tester", "Tester", null);
+        Chat chat = Chat.builder().id(chatId).type("private").build();
+        Message message = Message.builder()
+                .messageId(1)
+                .from(user)
+                .date(1)
+                .chat(chat)
+                .text("Ваши чаты")
+                .build();
+        CallbackQuery callbackQuery = new CallbackQuery();
+        callbackQuery.setId("callback-id");
+        callbackQuery.setFrom(user);
+        callbackQuery.setChatInstance("chat-instance");
+        callbackQuery.setMessage(message);
+        callbackQuery.setData(data);
+        Update update = new Update();
+        update.setCallbackQuery(callbackQuery);
         return update;
     }
 
