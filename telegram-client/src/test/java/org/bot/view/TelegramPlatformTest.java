@@ -117,6 +117,38 @@ class TelegramPlatformTest {
     }
 
     @Test
+    void mainMenuButtonsDispatchTheirConfiguredCommands() {
+        platform.consume(update(73, "🎲 Найти чат"));
+        platform.consume(update(73, "✍️ Новая цепочка"));
+        platform.consume(update(73, "⏭ Другая цепочка"));
+        platform.consume(update(73, "💬 Мои чаты"));
+
+        assertEquals(4, recordedCommands.size());
+        assertTrue(recordedCommands.get(0).contains("\"command\":\"start\""));
+        assertTrue(recordedCommands.get(1).contains("\"command\":\"new\""));
+        assertTrue(recordedCommands.get(2).contains("\"command\":\"skip\""));
+        assertTrue(recordedCommands.get(3).contains("\"command\":\"my\""));
+    }
+
+    @Test
+    void commandCallbackIsResolvedFromTheSharedCommandCatalog() throws Exception {
+        List<String> commands = new ArrayList<>();
+        ChatApiClient apiClient = new FakeApiClient() {
+            @Override
+            public ApiResponse command(long userId, String command, String argument) {
+                commands.add(command + ":" + argument);
+                return ApiResponse.message("Callback response");
+            }
+        };
+        TelegramPlatform callbackPlatform = testPlatform(apiClient, successfulTelegramClient());
+
+        callbackPlatform.consume(callbackUpdate(73, 73, "cmd:help"));
+
+        assertEquals(List.of("help:"), commands);
+        assertEquals("Callback response", sent.get(0).getText());
+    }
+
+    @Test
     void myChatsHaveInlineButtonsThatOpenSelectedChat() throws Exception {
         List<String> commands = new ArrayList<>();
         ChatApiClient apiClient = new FakeApiClient() {

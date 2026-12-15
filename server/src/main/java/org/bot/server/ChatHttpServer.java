@@ -22,6 +22,7 @@ public class ChatHttpServer implements AutoCloseable {
     private final HttpServer server;
     private final ChatPresenter presenter;
     private final NotificationHub notificationHub;
+    private final ChatCommandDispatcher commandDispatcher;
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
@@ -34,6 +35,7 @@ public class ChatHttpServer implements AutoCloseable {
         this.server = HttpServer.create(address, 0);
         this.presenter = presenter;
         this.notificationHub = notificationHub;
+        this.commandDispatcher = new ChatCommandDispatcher(presenter);
         server.createContext("/api/", this::handle);
         server.setExecutor(executor);
     }
@@ -127,16 +129,7 @@ public class ChatHttpServer implements AutoCloseable {
     }
 
     private String handleCommand(CommandRequest request) {
-        String argument = request.argument() == null ? "" : request.argument();
-        return switch (request.command() == null ? "" : request.command()) {
-            case "start" -> presenter.handleStart(request.userId());
-            case "help" -> presenter.handleHelp();
-            case "new" -> presenter.handleNew(request.userId());
-            case "skip" -> presenter.handleSkip(request.userId());
-            case "my" -> presenter.handleMy(request.userId());
-            case "open" -> presenter.handleOpen(request.userId(), argument);
-            default -> presenter.handleUnknownCommand();
-        };
+        return commandDispatcher.dispatch(request);
     }
 
     private void writeJson(HttpExchange exchange, int status, Object body) throws IOException {

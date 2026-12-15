@@ -1,5 +1,6 @@
 package org.bot.presenter;
 
+import org.bot.api.command.ChatCommand;
 import org.bot.model.MessageEntity;
 import org.bot.repository.ChatRepository;
 
@@ -144,7 +145,8 @@ public class ChatPresenter {
         }
         StringBuilder sb = new StringBuilder(texts.myChatsHeader());
         for (int id : chats) {
-            sb.append("\n  /open ").append(id).append(" — псевдоним: ")
+            sb.append("\n  /").append(ChatCommand.OPEN.commandName()).append(' ').append(id)
+                    .append(" — псевдоним: ")
                     .append(pseudonymInChat(id, userId));
             if (repository.getChatSize(id) > MAX_CHAT_SIZE) {
                 sb.append(" (заполнен)");

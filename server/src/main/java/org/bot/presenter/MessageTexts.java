@@ -1,5 +1,7 @@
 package org.bot.presenter;
 
+import org.bot.api.command.ChatCommand;
+
 /**
  * Централизованные тексты сообщений для пользователя
  */
@@ -17,13 +19,14 @@ public class MessageTexts {
         return """
                Как пользоваться
 
-               • Нажмите «Найти чат» или отправьте /start, чтобы получить историю.
+               • Нажмите «Найти чат» или отправьте /%s, чтобы получить историю.
                • Ответьте одним сообщением — цепочка продолжится для следующего участника.
-               • /new создаёт цепочку, /skip ищет другую, /my показывает ваши чаты.
+               • /%s создаёт цепочку, /%s ищет другую, /%s показывает ваши чаты.
 
                В каждой цепочке — до 10 сообщений. Для каждого сообщения выбирается случайное имя;
                внутри одной цепочки имена не повторяются.
-               """;
+               """.formatted(ChatCommand.START.commandName(), ChatCommand.NEW.commandName(),
+                        ChatCommand.SKIP.commandName(), ChatCommand.MY.commandName());
     }
 
     public String newChat() {
@@ -35,11 +38,12 @@ public class MessageTexts {
     }
 
     public String myChatsEmpty() {
-        return "Вы пока не участвовали в чатах. Создайте новый через /new или найдите доступный через /start.";
+        return "Вы пока не участвовали в чатах. Создайте новый через " + command(ChatCommand.NEW)
+                + " или найдите доступный через " + command(ChatCommand.START) + ".";
     }
 
     public String myChatsHeader() {
-        return "Ваши чаты (выберите номер ниже или введите /open <id>):";
+        return "Ваши чаты (выберите номер ниже или введите " + command(ChatCommand.OPEN) + " <id>):";
     }
 
     public String randomPseudonymNote() {
@@ -51,7 +55,7 @@ public class MessageTexts {
     }
 
     public String chatFull() {
-        return "Эта цепочка уже заполнена (10 сообщений). Создайте новую через /new.";
+        return "Эта цепочка уже заполнена (10 сообщений). Создайте новую через " + command(ChatCommand.NEW) + ".";
     }
 
     public String chatNotFound() {
@@ -63,19 +67,25 @@ public class MessageTexts {
     }
 
     public String openUsage() {
-        return "Использование: /open <id>";
+        return "Использование: " + command(ChatCommand.OPEN) + " <id>";
     }
 
     public String unknownCommand() {
-        return "Не удалось распознать действие. Выберите кнопку меню или отправьте /help.";
+        return "Не удалось распознать действие. Выберите кнопку меню или отправьте "
+                + command(ChatCommand.HELP) + ".";
     }
 
     public String noActiveChat() {
-        return "Сейчас у Вас нет активной цепочки. Найдите чат через /start или создайте новую через /new.";
+        return "Сейчас у Вас нет активной цепочки. Найдите чат через " + command(ChatCommand.START)
+                + " или создайте новую через " + command(ChatCommand.NEW) + ".";
     }
 
     public String noChatsAvailable() {
-        return "Пока нет доступных цепочек. Вы можете начать новую через /new.";
+        return "Пока нет доступных цепочек. Вы можете начать новую через " + command(ChatCommand.NEW) + ".";
+    }
+
+    private static String command(ChatCommand command) {
+        return "/" + command.commandName();
     }
 
     public String messageSaved() {
