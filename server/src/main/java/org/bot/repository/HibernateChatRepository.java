@@ -79,12 +79,10 @@ public class HibernateChatRepository implements ChatRepository, AutoCloseable {
     public List<MessageEntity> getRandomChat(long userId) {
         String sql = "SELECT id, chat_id, user_id, name_sender, text " +
                 "FROM messages WHERE chat_id = (" +
-                "SELECT latest.chat_id FROM messages AS latest " +
-                "WHERE latest.rowid = (SELECT MAX(newer.rowid) FROM messages AS newer " +
-                "WHERE newer.chat_id = latest.chat_id) " +
-                "AND latest.user_id <> ? " +
-                "AND (SELECT COUNT(*) FROM messages AS counted " +
-                "WHERE counted.chat_id = latest.chat_id) < 10 " +
+                "SELECT latest.chat_id FROM (" +
+                "SELECT MAX(rowid) AS last_id FROM messages GROUP BY chat_id HAVING COUNT(*) < 10" +
+                ") AS available JOIN messages AS latest ON latest.rowid = available.last_id " +
+                "WHERE latest.user_id <> ? " +
                 "ORDER BY RANDOM() LIMIT 1) ORDER BY rowid ASC";
 
         try (Session session = sessionFactory.openSession()) {

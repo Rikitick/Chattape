@@ -3,6 +3,7 @@ package org.bot.server;
 import org.bot.api.client.ChatApiClient;
 import org.bot.api.dto.ApiResponse;
 import org.bot.api.dto.ChatNotification;
+import org.bot.model.MessageEntity;
 import org.bot.presenter.ChatPresenter;
 import org.bot.repository.InMemoryChatRepository;
 import com.sun.net.httpserver.HttpServer;
@@ -14,11 +15,17 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.InetSocketAddress;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -52,6 +59,30 @@ class ChatHttpServerTest {
 
         assertTrue(saved.message().contains("ответ добавлен в цепочку"));
         assertEquals(1, repository.getAllMessages().size());
+    }
+
+    @Test
+    void serverMasksProfanityInStoredMessagesAndAllChatResponses() throws Exception {
+        int chatId = repository.createChat();
+        repository.addMessage(new MessageEntity(chatId, 41, "Иван", "Вот блин!"));
+
+        ApiResponse started = client.command(42, "start", "");
+        assertTrue(started.message().contains("Вот ****!"));
+        assertFalse(started.message().contains("хуйня"));
+
+        ApiResponse saved = client.sendMessage(42, "alice", "БЛИН\nСтрахуй; class, ёж 🦔.");
+        String masked = "****\nСтрахуй; class, ёж 🦔.";
+        assertEquals(masked, repository.getAllMessages().get(1).getText());
+        assertTrue(saved.message().contains(masked));
+
+        String notification = client.awaitNotification(41).orElseThrow().text();
+        assertTrue(notification.contains(masked));
+        assertTrue(notification.contains("Вот ****!"));
+
+        String history = client.command(41, "open", Integer.toString(chatId)).message();
+        assertTrue(history.contains(masked));
+        assertTrue(history.contains("Вот ****!"));
+        assertFalse(history.contains("блин"));
     }
 
     @Test
@@ -159,6 +190,83 @@ class ChatHttpServerTest {
     }
 
     @Test
+    void saturatedNotificationWorkersLeaveCommandsAndHealthAvailable() throws Exception {
+        server.close();
+        CountDownLatch pollStarted = new CountDownLatch(1);
+        NotificationHub hub = new NotificationHub() {
+            @Override
+            public ChatNotification await(long userId, Duration timeout) throws InterruptedException {
+                pollStarted.countDown();
+                return super.await(userId, timeout);
+            }
+        };
+        server = new ChatHttpServer(new InetSocketAddress("127.0.0.1", 0), new ChatPresenter(repository), hub, 1, 1);
+        server.start();
+
+        ExecutorService callers = Executors.newSingleThreadExecutor();
+        try {
+            Future<HttpResult> waitingPoll = callers.submit(() -> get("/api/notifications?userId=1"));
+            assertTrue(pollStarted.await(5, TimeUnit.SECONDS));
+
+            HttpResult overloaded = get("/api/notifications?userId=2");
+            assertEquals(503, overloaded.statusCode());
+            assertEquals("1", overloaded.headers().firstValue("Retry-After").orElseThrow());
+            assertEquals(200, get("/api/health").statusCode());
+            assertEquals(200, command(1, "help", "").statusCode());
+
+            hub.publish(12, List.of(1L), "update");
+            HttpResult delivered = waitingPoll.get(5, TimeUnit.SECONDS);
+            assertEquals(200, delivered.statusCode());
+            assertTrue(delivered.body().contains("update"));
+        } finally {
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
+    void saturatedCommandWorkersRejectExcessMessagesBeforeSaving() throws Exception {
+        server.close();
+        CountDownLatch commandStarted = new CountDownLatch(1);
+        CountDownLatch releaseCommand = new CountDownLatch(1);
+        ChatPresenter slowPresenter = new ChatPresenter(repository) {
+            @Override
+            public String handleHelp() {
+                commandStarted.countDown();
+                try {
+                    if (!releaseCommand.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException("Timed out waiting to release command");
+                    }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return super.handleHelp();
+            }
+        };
+        slowPresenter.handleNew(1);
+        server = new ChatHttpServer(new InetSocketAddress("127.0.0.1", 0), slowPresenter, notificationHub, 1, 1);
+        server.start();
+
+        ExecutorService callers = Executors.newSingleThreadExecutor();
+        try {
+            Future<HttpResult> waitingCommand = callers.submit(() -> command(1, "help", ""));
+            assertTrue(commandStarted.await(5, TimeUnit.SECONDS));
+
+            HttpResult overloaded = post("/api/messages", "{\"userId\":1,\"text\":\"message\"}");
+            assertEquals(503, overloaded.statusCode());
+            assertEquals("1", overloaded.headers().firstValue("Retry-After").orElseThrow());
+            assertTrue(repository.getAllMessages().isEmpty());
+            assertEquals(200, get("/api/health").statusCode());
+
+            releaseCommand.countDown();
+            assertEquals(200, waitingCommand.get(5, TimeUnit.SECONDS).statusCode());
+        } finally {
+            releaseCommand.countDown();
+            callers.shutdownNow();
+        }
+    }
+
+    @Test
     void presenterRuntimeFailureReturnsInternalServerError() throws Exception {
         server.close();
         ChatPresenter failingPresenter = new ChatPresenter(repository) {
@@ -206,7 +314,7 @@ class ChatHttpServerTest {
         }
         HttpResponse<String> response = HttpClient.newHttpClient().send(
                 builder.build(), HttpResponse.BodyHandlers.ofString());
-        return new HttpResult(response.statusCode(), response.body());
+        return new HttpResult(response.statusCode(), response.body(), response.headers());
     }
 
     private static String jsonValue(String value) {
@@ -216,6 +324,6 @@ class ChatHttpServerTest {
         return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
-    private record HttpResult(int statusCode, String body) {
+    private record HttpResult(int statusCode, String body, HttpHeaders headers) {
     }
 }

@@ -1,8 +1,21 @@
 package org.bot.presenter;
 
+import org.bot.model.MessageEntity;
 import org.bot.repository.InMemoryChatRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -77,6 +90,24 @@ class ChatPresenterTest {
         assertTrue(thirdMessage.response().contains("Ваше имя в этой цепочке: " + chat.get(2).getNameSender()));
         assertTrue(presenter.handleOpen(1, "1").contains(firstAlias + ": first message"));
         assertTrue(presenter.handleMy(1).contains("псевдоним: " + firstAlias));
+    }
+
+    @Test
+    void skipsOccupiedNumericSuffixWhenAllBasePseudonymsAreTaken() throws ReflectiveOperationException {
+        // Лимит сообщений не позволяет исчерпать список имён через отправку в чат.
+        Field namesField = ChatPresenter.class.getDeclaredField("PSEUDONYM_NAMES");
+        namesField.setAccessible(true);
+        List<String> baseNames = ((List<?>) namesField.get(null)).stream().map(String.class::cast).toList();
+        Set<String> occupiedNames = new HashSet<>(baseNames);
+        for (String name : baseNames) {
+            occupiedNames.add(name + " 100");
+        }
+
+        Method generatePseudonym = ChatPresenter.class.getDeclaredMethod("pseudonymForMessage", Set.class);
+        generatePseudonym.setAccessible(true);
+        String pseudonym = (String) generatePseudonym.invoke(presenter, occupiedNames);
+
+        assertTrue(baseNames.stream().anyMatch(name -> pseudonym.equals(name + " 101")), pseudonym);
     }
 
     @Test
@@ -169,5 +200,44 @@ class ChatPresenterTest {
         assertEquals(chatId, result.chatId());
         assertEquals(10, repository.getChatSize(chatId));
         assertTrue(presenter.handleMessage(12, "alice", "another reply").contains("нет активной цепочки"));
+    }
+
+    @Test
+    void concurrentMessagesCompeteForTheLastSlotInAChat() throws Exception {
+        int chatId = repository.createChat();
+        for (int user = 1; user <= 9; user++) {
+            repository.addMessage(new MessageEntity(chatId, user, "participant" + user, "message" + user));
+        }
+        int participants = 8;
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService callers = Executors.newFixedThreadPool(participants);
+        try {
+            List<Future<ChatPresenter.MessageResult>> results = new ArrayList<>();
+            for (int index = 0; index < participants; index++) {
+                long userId = 100L + index;
+                presenter.handleStart(userId);
+                results.add(callers.submit(() -> {
+                    start.await();
+                    return presenter.handleMessageWithUpdates(userId, "guest", "reply");
+                }));
+            }
+            start.countDown();
+
+            int saved = 0;
+            int rejected = 0;
+            for (Future<ChatPresenter.MessageResult> future : results) {
+                String response = future.get(5, TimeUnit.SECONDS).response();
+                if (response.contains("ответ добавлен в цепочку")) {
+                    saved++;
+                } else if (response.contains("уже заполнен")) {
+                    rejected++;
+                }
+            }
+            assertEquals(1, saved);
+            assertEquals(participants - 1, rejected);
+            assertEquals(10, repository.getChatSize(chatId));
+        } finally {
+            callers.shutdownNow();
+        }
     }
 }
