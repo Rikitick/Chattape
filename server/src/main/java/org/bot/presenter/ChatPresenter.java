@@ -6,11 +6,12 @@ import org.bot.repository.ChatRepository;
 
 import java.math.BigInteger;
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 
 /**
  * Бизнес-логика чат-рулетки
@@ -28,7 +29,7 @@ public class ChatPresenter {
 
     private final ChatRepository repository;
     private final MessageTexts texts;
-    private final ConcurrentMap<Long, Integer> activeChats = new ConcurrentHashMap<>();
+    private final Map<Long, Integer> activeChats = new HashMap<>();
     private final SecureRandom pseudonymRandom = new SecureRandom();
     private BigInteger pseudonymSuffix = BigInteger.valueOf(100);
 
@@ -57,7 +58,7 @@ public class ChatPresenter {
     }
 
     public String handleNew(long userId) {
-        activeChats.put(userId, repository.createChat());
+        activateChat(userId, repository.createChat());
         return texts.newChat() + "\n\n" + texts.randomPseudonymNote();
     }
 
@@ -99,21 +100,24 @@ public class ChatPresenter {
     }
 
     public synchronized MessageResult handleMessageWithUpdates(long userId, String senderName, String messageText) {
-        if (!activeChats.containsKey(userId)) {
+        Integer chatId = activeChats.get(userId);
+        if (chatId == null) {
             return new MessageResult(texts.noActiveChat(), List.of(), "", -1);
         }
 
-        int chatId = activeChats.get(userId);
-        if (repository.getChatSize(chatId) >= MAX_CHAT_SIZE) {
+        List<MessageEntity> chat = new ArrayList<>(repository.getChatById(chatId));
+        if (chat.size() >= MAX_CHAT_SIZE) {
             activeChats.remove(userId);
             return new MessageResult(texts.chatFull(), List.of(), "", chatId);
         }
 
-        Set<String> namesInChat = namesInChat(chatId);
+        Set<String> namesInChat = new HashSet<>();
+        chat.forEach(message -> namesInChat.add(message.getNameSender()));
         String pseudonym = pseudonymForMessage(namesInChat);
-        repository.addMessage(new MessageEntity(chatId, userId, pseudonym, messageText));
+        MessageEntity message = new MessageEntity(chatId, userId, pseudonym, MessageCensor.mask(messageText));
+        repository.addMessage(message);
         activeChats.remove(userId);
-        List<MessageEntity> chat = repository.getChatById(chatId);
+        chat.add(message);
         List<Long> recipientIds = chat.stream()
                 .map(MessageEntity::getUserId)
                 .filter(participantId -> participantId != userId)
@@ -134,8 +138,12 @@ public class ChatPresenter {
         if (messages.isEmpty()) {
             return texts.noChatsAvailable();
         }
-        activeChats.put(userId, messages.get(0).getChatId());
+        activateChat(userId, messages.get(0).getChatId());
         return renderChat(messages) + "\n\n" + texts.randomPseudonymNote();
+    }
+
+    private synchronized void activateChat(long userId, int chatId) {
+        activeChats.put(userId, chatId);
     }
 
     private String listUserChats(long userId) {
@@ -158,7 +166,7 @@ public class ChatPresenter {
     private String renderChat(List<MessageEntity> chat) {
         StringBuilder sb = new StringBuilder();
         for (MessageEntity m : chat) {
-            sb.append(m.getNameSender()).append(": ").append(m.getText()).append('\n');
+            sb.append(m.getNameSender()).append(": ").append(MessageCensor.mask(m.getText())).append('\n');
         }
         return sb.toString().trim();
     }
@@ -169,14 +177,6 @@ public class ChatPresenter {
                 .reduce((first, next) -> next)
                 .map(MessageEntity::getNameSender)
                 .orElse("не назначено");
-    }
-
-    private Set<String> namesInChat(int chatId) {
-        Set<String> namesInChat = new HashSet<>();
-        repository.getChatById(chatId).stream()
-                .map(MessageEntity::getNameSender)
-                .forEach(namesInChat::add);
-        return namesInChat;
     }
 
     private String pseudonymForMessage(Set<String> namesInChat) {
