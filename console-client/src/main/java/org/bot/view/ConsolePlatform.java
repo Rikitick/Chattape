@@ -1,6 +1,7 @@
 package org.bot.view;
 
 import org.bot.api.client.ChatApiClient;
+import org.bot.api.command.ChatCommand;
 import org.bot.api.dto.ApiResponse;
 
 import java.io.IOException;
@@ -28,7 +29,8 @@ public class ConsolePlatform {
         startNotificationListener();
         Scanner scanner = new Scanner(System.in);
         System.out.println("=== Анонимная Чат-Рулетка (Консольный режим) ===");
-        System.out.println("Введите /help для списка команд. Для выхода — /exit\n");
+        System.out.println("Введите /" + ChatCommand.HELP.commandName()
+                + " для списка команд. Для выхода — /exit\n");
 
         while (running) {
             System.out.print("> ");

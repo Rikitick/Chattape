@@ -1,5 +1,7 @@
 package org.bot.presenter;
 
+import org.bot.api.command.ChatCommand;
+
 /**
  * Централизованные тексты сообщений для пользователя
  */
@@ -7,50 +9,53 @@ public class MessageTexts {
 
     public String startMessage() {
         return """
-               === Анонимная Чат-Рулетка (Chain Chat) ===
-               Вы получаете случайное сообщение от незнакомца.
-               Напишите ответ, и вся история чата отправится СЛЕДУЮЩЕМУ случайному человеку!
+               Привет! Это анонимная чат-рулетка: Вы продолжаете цепочки сообщений, отвечая на истории других участников.
 
-               Команды:
-               /help - Инструкции
-               /new  - Начать новую цепочку сообщений
-               /skip - Пропустить текущий чат и получить другой
-               /my   - Посмотреть свои чаты
+               Выберите чат или создайте новую цепочку.
                """;
     }
 
     public String helpMessage() {
         return """
-               --- Справка ---
-               - Введите любой текст, чтобы ответить на текущее сообщение и отправить чат дальше
-               - /new  - Создать совершенно новый чат и написать первое сообщение
-               - /skip - Сбросить текущую цепочку и взять новую из пула
-               - /my   - Список ваших чатов (в которых вы уже писали)
-               - /open <id> - Открыть свой чат по id для просмотра
+               Как пользоваться
 
-               В каждом чате можно отправить только одно сообщение.
-               Максимальная длина чата — 10 сообщений.
-               """;
+               • Нажмите «Найти чат» или отправьте /%s, чтобы получить историю.
+               • Ответьте одним сообщением — цепочка продолжится для следующего участника.
+               • /%s создаёт цепочку, /%s ищет другую, /%s показывает ваши чаты.
+
+               В каждой цепочке — до 10 сообщений. Для каждого сообщения выбирается случайное имя;
+               внутри одной цепочки имена не повторяются.
+               """.formatted(ChatCommand.START.commandName(), ChatCommand.NEW.commandName(),
+                        ChatCommand.SKIP.commandName(), ChatCommand.MY.commandName());
     }
 
     public String newChat() {
-        return "Вы создали новый чат. Отправьте первое сообщение!";
+        return "Новая цепочка готова. Отправьте первое сообщение — оно запустит анонимную историю.";
     }
 
     public String skipChat() {
-        return "скипаем...";
+        return "Ищем другую цепочку…";
     }
 
     public String myChatsEmpty() {
-        return "У вас пока нет чатов. Начните новый с помощью /new или получите чужой через /start.";
+        return "Вы пока не участвовали в чатах. Создайте новый через " + command(ChatCommand.NEW)
+                + " или найдите доступный через " + command(ChatCommand.START) + ".";
     }
 
     public String myChatsHeader() {
-        return "Ваши чаты (откройте командой /open <id>):";
+        return "Ваши чаты (выберите номер ниже или введите " + command(ChatCommand.OPEN) + " <id>):";
+    }
+
+    public String randomPseudonymNote() {
+        return "Для Вашего сообщения будет выбрано случайное имя. В одной цепочке имена не повторяются.";
+    }
+
+    public String pseudonymAssigned(String pseudonym) {
+        return "Ваше имя в этой цепочке: " + pseudonym;
     }
 
     public String chatFull() {
-        return "Этот чат уже заполнен (10 сообщений). Начните новый: /new.";
+        return "Эта цепочка уже заполнена (10 сообщений). Создайте новую через " + command(ChatCommand.NEW) + ".";
     }
 
     public String chatNotFound() {
@@ -62,22 +67,28 @@ public class MessageTexts {
     }
 
     public String openUsage() {
-        return "Использование: /open <id>";
+        return "Использование: " + command(ChatCommand.OPEN) + " <id>";
     }
 
     public String unknownCommand() {
-        return "Неизвестная команда. Используйте /help.";
+        return "Не удалось распознать действие. Выберите кнопку меню или отправьте "
+                + command(ChatCommand.HELP) + ".";
     }
 
     public String noActiveChat() {
-        return "Пока что нет чатов для вас, но вы можете начать новый с помощью /new";
+        return "Сейчас у Вас нет активной цепочки. Найдите чат через " + command(ChatCommand.START)
+                + " или создайте новую через " + command(ChatCommand.NEW) + ".";
     }
 
     public String noChatsAvailable() {
-        return "Пока нет доступных чатов, но вы можете начать новый с помощью /new";
+        return "Пока нет доступных цепочек. Вы можете начать новую через " + command(ChatCommand.NEW) + ".";
+    }
+
+    private static String command(ChatCommand command) {
+        return "/" + command.commandName();
     }
 
     public String messageSaved() {
-        return "Сообщение сохранено.";
+        return "Ваш ответ добавлен в цепочку.";
     }
 }

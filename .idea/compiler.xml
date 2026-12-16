@@ -6,7 +6,10 @@
         <sourceOutputDir name="target/generated-sources/annotations" />
         <sourceTestOutputDir name="target/generated-test-sources/test-annotations" />
         <outputRelativeToContentRoot value="true" />
-        <module name="Chattape" />
+        <module name="chattape-console-client" />
+        <module name="chattape-server" />
+        <module name="chattape-telegram-client" />
+        <module name="chattape-api" />
       </profile>
     </annotationProcessing>
   </component>
